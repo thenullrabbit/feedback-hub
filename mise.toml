@@ -2,6 +2,7 @@
 java = "temurin-25"
 maven = "3.10.1"
 node = "26"
+terraform = "1.17.3"
 
 [settings]
 lockfile = true
@@ -30,6 +31,10 @@ run = "./mvnw clean verify -Dsurefire.skipAfterFailureCount=1"
 [tasks.verify]
 description = "Run verification checks"
 run = "./mvnw -ntp verify"
+
+[tasks.lint_ci]
+description = "Check the GitHub Actions CI workflow"
+run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .github/workflows/ci.yml'
 
 [tasks.build_image]
 description = "Build Docker Image using Buildpacks"
