@@ -36,6 +36,10 @@ run = "./mvnw -ntp verify"
 description = "Check the GitHub Actions CI workflow"
 run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .github/workflows/ci.yml'
 
+[tasks.lock_terraform_providers]
+description = "Lock Terraform providers for Apple Silicon and Linux CI"
+run = "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64"
+
 [tasks.build_image]
 description = "Build Docker Image using Buildpacks"
 run = "./mvnw -pl feedbackhub package spring-boot:build-image -DskipTests -DdockerImageName={{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}"
