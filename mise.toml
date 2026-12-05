@@ -84,6 +84,23 @@ run = [
   "docker manifest push {{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}",
 ]
 
+[tasks.create_lab_ssh_key]
+description = "Create a local SSH key for the Azure lab"
+run = '''
+mkdir -p "$HOME/.ssh"
+
+if [ -e "$HOME/.ssh/feedbackhub-lab" ] || [ -e "$HOME/.ssh/feedbackhub-lab.pub" ]; then
+  echo "A lab key file already exists. Check it before generating another."
+  exit 1
+fi
+
+ssh-keygen -t ed25519 -f "$HOME/.ssh/feedbackhub-lab" -N "" -C "feedbackhub-azure-lab"
+'''
+
+[tasks.format_terraform]
+description = "Format Terraform configuration"
+run = "terraform -chdir=infra/azure fmt -recursive"
+
 [tasks.start]
 description = "Start the application"
 depends = ["build_image"]
