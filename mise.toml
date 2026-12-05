@@ -40,6 +40,18 @@ run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .gith
 description = "Lock Terraform providers for Apple Silicon and Linux CI"
 run = "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64"
 
+[tasks.init_terraform_lab]
+description = "Initialize Terraform with the active lab S3 backend"
+run = "terraform -chdir=infra/azure init -reconfigure -input=false -backend-config=lab.s3.tfbackend"
+
+[tasks.plan_terraform_lab]
+description = "Plan Azure changes for the active lab"
+run = "terraform -chdir=infra/azure plan -input=false -out=lab.tfplan"
+
+[tasks.apply_terraform_lab]
+description = "Apply the reviewed plan for the active lab"
+run = "terraform -chdir=infra/azure apply -input=false lab.tfplan"
+
 [tasks.build_image]
 description = "Build Docker Image using Buildpacks"
 run = "./mvnw -pl feedbackhub package spring-boot:build-image -DskipTests -DdockerImageName={{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}"
