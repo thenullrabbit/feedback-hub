@@ -13,7 +13,6 @@ DC_FILE = "docker/compose.yml"
 REGISTRY = "docker.io"
 IMAGE_NAME = "sivaprasadreddy/feedbackhub"
 DOCKER_IMAGE_NAME = "{{vars.REGISTRY}}/{{vars.IMAGE_NAME}}"
-VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
 
 [tasks.default]
 description = "Format code and run all tests"
@@ -53,10 +52,12 @@ description = "Apply the reviewed plan for the active lab"
 run = "terraform -chdir=infra/azure apply -input=false lab.tfplan"
 
 [tasks.build_image]
+vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
 description = "Build Docker Image using Buildpacks"
 run = "./mvnw -pl feedbackhub package spring-boot:build-image -DskipTests -DdockerImageName={{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}"
 
 [tasks."build_image:amd64"]
+vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
 description = "Build and publish the AMD64 OCI image"
 run = [
   "./mvnw -pl feedbackhub package spring-boot:build-image -DskipTests -DdockerImageName={{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}-amd64 -Dspring-boot.build-image.imagePlatform=linux/amd64",
@@ -64,6 +65,7 @@ run = [
 ]
 
 [tasks."build_image:arm64"]
+vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
 description = "Build and publish the ARM64 OCI image"
 run = [
   "./mvnw -pl feedbackhub package spring-boot:build-image -DskipTests -DdockerImageName={{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}-arm64 -Dspring-boot.build-image.imagePlatform=linux/arm64",
@@ -71,6 +73,7 @@ run = [
 ]
 
 [tasks.build_image_multiarch]
+vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
 description = "Build and publish the multi-arch OCI image"
 # Keep these builds sequential because both Maven invocations write to the
 # same target directory and Spring Boot repackages the same JAR.
