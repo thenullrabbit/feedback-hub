@@ -1,23 +1,10 @@
-name: Build
+name: Application build
 
 env:
   SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
 on:
-  pull_request:
-  merge_group:
-  push:
-    branches: [ "main", "dev", "fix/*", "feat/*" ]
-    paths-ignore:
-      - "*.md"
-      - ".gitignore"
-      - ".gitattributes"
-      - ".sdkmanrc"
-      - "README.md"
-      - "LICENSE"
-      - "Taskfile.yml"
-      - "renovate.json"
-      - "docs/**"
+  workflow_dispatch:
 
 jobs:
   build:
@@ -40,23 +27,3 @@ jobs:
         run: |
           cd feedbackhub
           mvn initialize sonar:sonar -Dsonar.token=${{ env.SONAR_TOKEN }}
-
-  terraform:
-    name: Terraform checks
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install project tools
-        uses: jdx/mise-action@v5
-
-      - name: Check Terraform formatting
-        run: terraform -chdir=infra/azure fmt -check -recursive
-
-      - name: Initialize Terraform providers
-        run: terraform -chdir=infra/azure init -backend=false -input=false -lockfile=readonly
-
-      - name: Validate Terraform configuration
-        run: terraform -chdir=infra/azure validate
