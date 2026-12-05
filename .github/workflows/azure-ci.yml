@@ -1,0 +1,36 @@
+name: Azure infrastructure CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MISE_ENABLE_TOOLS: terraform
+
+jobs:
+  terraform:
+    name: Terraform checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Terraform
+        uses: jdx/mise-action@v5
+        with:
+          cache_key_prefix: mise-terraform
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra/azure fmt -check -recursive
+
+      - name: Initialize Terraform providers
+        run: terraform -chdir=infra/azure init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate Terraform configuration
+        run: terraform -chdir=infra/azure validate
