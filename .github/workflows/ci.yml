@@ -40,3 +40,23 @@ jobs:
         run: |
           cd feedbackhub
           mvn initialize sonar:sonar -Dsonar.token=${{ env.SONAR_TOKEN }}
+
+  terraform:
+    name: Terraform checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install project tools
+        uses: jdx/mise-action@v5
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra/azure fmt -check -recursive
+
+      - name: Initialize Terraform providers
+        run: terraform -chdir=infra/azure init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate Terraform configuration
+        run: terraform -chdir=infra/azure validate
