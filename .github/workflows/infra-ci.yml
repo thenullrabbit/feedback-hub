@@ -101,6 +101,7 @@ jobs:
             exit 1
           fi
 
+          terraform -chdir=../aws init -backend=false -input=false -lockfile=readonly
           backend=$(terraform -chdir=../aws output -state="$bootstrap_state" -json backend)
           bucket=$(jq -er '.bucket' <<< "$backend")
           region=$(jq -er '.region' <<< "$backend")
