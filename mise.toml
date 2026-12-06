@@ -37,19 +37,20 @@ run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .gith
 
 [tasks.lock_terraform_providers]
 description = "Lock Terraform providers for Apple Silicon and Linux CI"
-run = "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64"
+run = [
+  "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=infra/aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
+]
 
-[tasks.init_terraform_lab]
-description = "Initialize Terraform with the active lab S3 backend"
-run = "terraform -chdir=infra/azure init -reconfigure -input=false -backend-config=lab.s3.tfbackend"
+[tasks.terraform_plan]
+description = "Plan Azure infrastructure changes"
+env._.file = "infra/azure/.env"
+run = "terraform -chdir=infra/azure plan -input=false -out=azure.tfplan"
 
-[tasks.plan_terraform_lab]
-description = "Plan Azure changes for the active lab"
-run = "terraform -chdir=infra/azure plan -input=false -out=lab.tfplan"
-
-[tasks.apply_terraform_lab]
-description = "Apply the reviewed plan for the active lab"
-run = "terraform -chdir=infra/azure apply -input=false lab.tfplan"
+[tasks.terraform_apply]
+description = "Apply the reviewed Azure infrastructure plan"
+env._.file = "infra/azure/.env"
+run = "terraform -chdir=infra/azure apply -input=false azure.tfplan"
 
 [tasks.build_image]
 vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
@@ -84,17 +85,17 @@ run = [
   "docker manifest push {{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}",
 ]
 
-[tasks.create_lab_ssh_key]
-description = "Create a local SSH key for the Azure lab"
+[tasks.create_ssh_key]
+description = "Create a local SSH key for Azure"
 run = '''
 mkdir -p "$HOME/.ssh"
 
-if [ -e "$HOME/.ssh/feedbackhub-lab" ] || [ -e "$HOME/.ssh/feedbackhub-lab.pub" ]; then
-  echo "A lab key file already exists. Check it before generating another."
+if [ -e "$HOME/.ssh/feedbackhub-azure" ] || [ -e "$HOME/.ssh/feedbackhub-azure.pub" ]; then
+  echo "An SSH key file already exists. Check it before generating another."
   exit 1
 fi
 
-ssh-keygen -t ed25519 -f "$HOME/.ssh/feedbackhub-lab" -N "" -C "feedbackhub-azure-lab"
+ssh-keygen -t ed25519 -f "$HOME/.ssh/feedbackhub-azure" -N "" -C "feedbackhub-azure"
 '''
 
 [tasks.format_terraform]

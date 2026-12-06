@@ -1,14 +1,14 @@
-resource "azurerm_linux_virtual_machine" "lab" {
+resource "azurerm_linux_virtual_machine" "feedbackhub" {
   name                            = "feedbackhub-vm"
   location                        = data.azurerm_resource_group.playground.location
   resource_group_name             = data.azurerm_resource_group.playground.name
   size                            = "Standard_B2s"
-  admin_username                  = "labadmin"
+  admin_username                  = "azureadmin"
   disable_password_authentication = true
-  network_interface_ids           = [azurerm_network_interface.lab.id]
+  network_interface_ids           = [azurerm_network_interface.feedbackhub.id]
 
   admin_ssh_key {
-    username   = "labadmin"
+    username   = "azureadmin"
     public_key = file(pathexpand(var.ssh_public_key_path))
   }
 
@@ -31,14 +31,6 @@ resource "azurerm_linux_virtual_machine" "lab" {
   boot_diagnostics {}
 
   depends_on = [
-    azurerm_subnet_network_security_group_association.lab
+    azurerm_subnet_network_security_group_association.feedbackhub
   ]
-}
-
-output "vm_public_ip" {
-  value = azurerm_public_ip.lab.ip_address
-}
-
-output "vm_id" {
-  value = azurerm_linux_virtual_machine.lab.id
 }

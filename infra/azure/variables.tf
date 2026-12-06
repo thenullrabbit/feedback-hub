@@ -1,3 +1,8 @@
+variable "resource_group_name" {
+  type        = string
+  description = "Resource group assigned to the active playground."
+}
+
 variable "ssh_public_key_path" {
   type        = string
   description = "Path to the local public SSH key."
