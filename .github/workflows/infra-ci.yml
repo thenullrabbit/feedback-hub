@@ -1,0 +1,198 @@
+name: Infrastructure CI
+
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: infra/azure
+
+jobs:
+  terraform:
+    name: Terraform checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Validate Azure Terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+
+      - name: Validate AWS bootstrap
+        working-directory: infra/aws
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+
+  plan:
+    name: Terraform plan
+    needs: terraform
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: azure
+    outputs:
+      plan_attempt: ${{ steps.save_plan.outputs.plan_attempt }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Read AWS bootstrap output and initialize Azure backend
+        env: &terraform_env
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+          ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
+          ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
+          ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
+          TF_VAR_resource_group_name: ${{ secrets.AZURE_RESOURCE_GROUP }}
+          TF_VAR_ssh_source_cidr: ${{ secrets.SSH_SOURCE_CIDR }}
+          SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
+        run: &init_backend |
+          set -euo pipefail
+
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY \
+            ARM_SUBSCRIPTION_ID ARM_TENANT_ID ARM_CLIENT_ID ARM_CLIENT_SECRET \
+            TF_VAR_resource_group_name TF_VAR_ssh_source_cidr SSH_PUBLIC_KEY; do
+            if [[ -z "${!name}" ]]; then
+              printf '::error::Missing workflow input %s in the azure environment.\n' "$name"
+              exit 1
+            fi
+          done
+
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          expected_bucket="feedbackhub-tfstate-${account_id}-${AWS_REGION}"
+          bootstrap_state="$RUNNER_TEMP/aws-bootstrap.tfstate"
+
+          if ! aws s3api get-object \
+            --bucket "$expected_bucket" \
+            --key bootstrap/terraform.tfstate \
+            --expected-bucket-owner "$account_id" \
+            "$bootstrap_state" > /dev/null; then
+            echo '::error::Could not read the AWS bootstrap state. Check the active credentials and run AWS state bucket bootstrap for this playground.'
+            exit 1
+          fi
+
+          terraform -chdir=../aws init -backend=false -input=false -lockfile=readonly
+          backend=$(terraform -chdir=../aws output -state="$bootstrap_state" -json backend)
+          bucket=$(jq -er '.bucket' <<< "$backend")
+          region=$(jq -er '.region' <<< "$backend")
+          state_key=$(jq -er '.key' <<< "$backend")
+          allowed_accounts=$(jq -ec '.allowed_account_ids' <<< "$backend")
+
+          if [[ "$bucket" != "$expected_bucket" ||
+                "$region" != "$AWS_REGION" ||
+                "$state_key" != "azure/${TF_VAR_resource_group_name}/terraform.tfstate" ]] ||
+             ! jq -e --arg account "$account_id" '.allowed_account_ids == [$account]' <<< "$backend" > /dev/null; then
+            echo '::error::The bootstrap output does not match the active playgrounds. Run AWS state bucket bootstrap with the current settings.'
+            exit 1
+          fi
+
+          public_key_path="$RUNNER_TEMP/feedbackhub-azure.pub"
+          printf '%s\n' "$SSH_PUBLIC_KEY" > "$public_key_path"
+
+          {
+            printf 'TF_VAR_ssh_public_key_path=%s\n' "$public_key_path"
+            printf 'AWS_ACCOUNT_ID=%s\n' "$account_id"
+            printf 'TF_STATE_BUCKET=%s\n' "$bucket"
+            printf 'TF_STATE_KEY=%s\n' "$state_key"
+          } >> "$GITHUB_ENV"
+
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=$bucket" \
+            -backend-config="key=$state_key" \
+            -backend-config="region=$region" \
+            -backend-config="allowed_account_ids=$allowed_accounts"
+
+      - name: Generate plan and publish review summary
+        env: *terraform_env
+        run: |
+          set -euo pipefail
+          terraform plan -input=false -no-color -out=azure.tfplan
+          {
+            echo '## Terraform plan'
+            echo '```text'
+            terraform show -no-color azure.tfplan
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save main plan for apply
+        id: save_plan
+        if: github.ref == 'refs/heads/main'
+        env: *terraform_env
+        run: |
+          set -euo pipefail
+          plan_key="${TF_STATE_KEY}.plans/${GITHUB_SHA}/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tfplan"
+          aws s3api put-object \
+            --bucket "$TF_STATE_BUCKET" \
+            --key "$plan_key" \
+            --expected-bucket-owner "$AWS_ACCOUNT_ID" \
+            --body azure.tfplan > /dev/null
+          printf 'plan_attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  apply:
+    name: Apply main plan
+    needs: plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: azure
+    env:
+      PLAN_ATTEMPT: ${{ needs.plan.outputs.plan_attempt }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Read AWS bootstrap output and initialize Azure backend
+        env: *terraform_env
+        run: *init_backend
+
+      - name: Download and apply the saved plan
+        env: *terraform_env
+        run: |
+          set -euo pipefail
+          if [[ ! "$PLAN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+            echo '::error::The plan job did not publish a run attempt.'
+            exit 1
+          fi
+
+          plan_key="${TF_STATE_KEY}.plans/${GITHUB_SHA}/${GITHUB_RUN_ID}-${PLAN_ATTEMPT}.tfplan"
+          aws s3api get-object \
+            --bucket "$TF_STATE_BUCKET" \
+            --key "$plan_key" \
+            --expected-bucket-owner "$AWS_ACCOUNT_ID" \
+            azure.tfplan > /dev/null
+
+          terraform apply -input=false azure.tfplan
