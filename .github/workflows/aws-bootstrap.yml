@@ -1,0 +1,74 @@
+name: AWS state bucket bootstrap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-state-bucket-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: Create Terraform state bucket
+    runs-on: ubuntu-latest
+    environment: azure
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/aws
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Bootstrap S3 state bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          TF_VAR_resource_group_name: ${{ secrets.AZURE_RESOURCE_GROUP }}
+        run: |
+          set -euo pipefail
+
+          : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the azure environment}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the azure environment}"
+          : "${TF_VAR_resource_group_name:?Set AZURE_RESOURCE_GROUP in the azure environment}"
+
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          bucket="feedbackhub-tfstate-${account_id}-${AWS_REGION}"
+          state_key="bootstrap/terraform.tfstate"
+
+          owned_buckets=$(aws s3api list-buckets --query 'Buckets[].Name' --output json)
+          if jq -e --arg bucket "$bucket" 'index($bucket) != null' <<< "$owned_buckets" > /dev/null; then
+            aws s3api get-object \
+              --bucket "$bucket" \
+              --key "$state_key" \
+              --expected-bucket-owner "$account_id" \
+              terraform.tfstate > /dev/null
+          fi
+
+          terraform init -input=false -lockfile=readonly
+          terraform plan -input=false -out=bootstrap.tfplan
+
+          apply_status=0
+          terraform apply -input=false bootstrap.tfplan || apply_status=$?
+
+          if [[ -s terraform.tfstate ]]; then
+            aws s3api put-object \
+              --bucket "$bucket" \
+              --key "$state_key" \
+              --expected-bucket-owner "$account_id" \
+              --body terraform.tfstate > /dev/null
+          fi
+
+          exit "$apply_status"
