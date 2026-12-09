@@ -113,6 +113,24 @@ jobs:
       - name: Plan Azure resources
         run: terraform plan -input=false -no-color -lock-timeout=5m -out=azure.tfplan
 
+      - name: Check reviewed foundation changes
+        run: |
+          # Hash the planned operations, excluding run timestamps. Keep plan values out of the logs.
+          digest=$(terraform show -json azure.tfplan | jq -cS '{
+            resource_changes: [.resource_changes[]? | select(.change.actions != ["no-op"] or .previous_address or .change.importing)] | sort_by(.address, .deposed),
+            output_changes: (.output_changes // {} | with_entries(select(.value.actions != ["no-op"]))),
+            resource_drift: (.resource_drift // [] | sort_by(.address)),
+            deferred_changes: (.deferred_changes // []),
+            action_invocations: (.action_invocations // [])
+          }' | sha256sum | cut -d' ' -f1)
+          echo "Foundation plan digest: $digest"
+          # A PR can pin its reviewed digest on a line of its own. Read its body as data.
+          reviewed=$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | tr -d '\r' | sed -n 's/^Reviewed foundation plan: //p')
+          if [[ -n "$reviewed" && "$reviewed" != "$digest" ]]; then
+            echo "::error::Foundation changes differ from the digest reviewed on this PR."
+            exit 1
+          fi
+
       - name: Apply foundation plan
         id: apply
         if: >-
