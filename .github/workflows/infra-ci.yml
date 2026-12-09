@@ -39,7 +39,7 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - name: Validate bootstrap Terraform
+      - name: Validate AWS state bootstrap
         working-directory: infra/aws
         run: |
           terraform fmt -check -recursive
@@ -52,17 +52,24 @@ jobs:
           terraform fmt -check -recursive
           terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
+          terraform -chdir=bootstrap init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=bootstrap validate
+          terraform -chdir=bootstrap test
 
       - name: Test Terraform modules
         working-directory: infra
         run: |
           for module in aws/modules/* azure/modules/*; do
             compgen -G "$module/tests/*.tftest.hcl" > /dev/null || { echo "Missing tests in $module"; exit 1; }
-            terraform -chdir="$module" init -backend=false -input=false -plugin-dir="$PWD/aws/.terraform/providers"
+            case "$module" in
+              aws/*)   providers="$PWD/aws/.terraform/providers" ;;
+              azure/*) providers="$PWD/azure/bootstrap/.terraform/providers" ;;
+            esac
+            terraform -chdir="$module" init -backend=false -input=false -plugin-dir="$providers"
             terraform -chdir="$module" test
           done
 
-      - name: Test Azure network topology
+      - name: Test Azure root configuration
         run: terraform test
 
   deploy:

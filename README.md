@@ -31,6 +31,12 @@ A feedback management platform where an organization can provide their employees
 * **Testing:** JUnit 5, Spring Boot Test, Spring Modulith Test, Testcontainers, Awaitility, ArchUnit, Taikai, and Spring Test Profiler
 * **Code quality:** JaCoCo and SonarQube
 
+## Azure landing zone
+
+The architect runs the S3 and GitHub state-access bootstrap in `infra/aws` and the Entra and Azure access bootstrap in `infra/azure/bootstrap`. Infrastructure CI tests both roots. Its deployment job applies the foundation in `infra/azure`.
+
+**Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
+
 ## Prerequisites
 * JDK 25
 * Docker and Docker Compose

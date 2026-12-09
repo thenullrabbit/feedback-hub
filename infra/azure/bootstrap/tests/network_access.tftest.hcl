@@ -1,4 +1,3 @@
-mock_provider "aws" {}
 mock_provider "azurerm" {}
 mock_provider "azuread" {}
 
@@ -31,14 +30,20 @@ run "ci_network_access" {
   }
 
   assert {
-    condition = (
-      toset(keys(azurerm_role_assignment.ci_network)) == toset(["rg-connectivity-dev", "rg-feedbackhub-dev"]) &&
-      alltrue([for group, assignment in azurerm_role_assignment.ci_network :
-        assignment.scope == "/subscriptions/${var.azure_subscription_id}/resourceGroups/${group}" &&
-        assignment.principal_id == module.azure_ci.principal_id &&
-        assignment.role_definition_name == "Network Contributor"
-      ])
-    )
-    error_message = "Grant the CI service principal Network Contributor on each of the two foundation resource groups."
+    condition = { for name, assignment in azurerm_role_assignment.ci_network : name => assignment.scope } == {
+      rg-connectivity-dev = "/subscriptions/${var.azure_subscription_id}/resourceGroups/rg-connectivity-dev"
+      rg-feedbackhub-dev  = "/subscriptions/${var.azure_subscription_id}/resourceGroups/rg-feedbackhub-dev"
+    }
+    error_message = "Expected exactly one CI assignment at each foundation resource group scope."
+  }
+
+  assert {
+    condition     = toset(values(azurerm_role_assignment.ci_network)[*].principal_id) == toset([module.azure_ci.principal_id])
+    error_message = "Both assignments must grant access to the Azure CI service principal."
+  }
+
+  assert {
+    condition     = toset(values(azurerm_role_assignment.ci_network)[*].role_definition_name) == toset(["Network Contributor"])
+    error_message = "Both assignments must grant the Network Contributor role."
   }
 }
