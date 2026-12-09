@@ -72,6 +72,8 @@ Arrows represent reciprocal VNet peering. The topology has four directional peer
 
 Feedback Hub can enable its Basic registry with `enable_acr` after the destination resource group exists and recurring costs are approved. The default budget-only plan creates zero registries. With the registry enabled, `acr_storage_alert` optionally configures an email action group and storage alert, both disabled unless enabled explicitly. [Azure Container Registry pricing](https://azure.microsoft.com/en-us/pricing/details/container-registry/)
 
+Helpdesk's `enable_smoke_test` input defaults to false. Enabling it provisions a resource group and a Consumption Container Apps environment with a pinned HTTP sample that scales from zero to one replica. Review usage costs before enabling it. PostgreSQL and RabbitMQ are deferred. [Container Apps billing](https://learn.microsoft.com/en-us/azure/container-apps/billing)
+
 **Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
 
 ## Prerequisites

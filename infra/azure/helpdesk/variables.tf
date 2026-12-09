@@ -27,3 +27,10 @@ variable "budget_alert_emails" {
   type        = set(string)
   default     = []
 }
+
+variable "enable_smoke_test" {
+  description = "Deploy the HTTP Container Apps trial after reviewing its costs."
+  type        = bool
+  default     = false
+  nullable    = false
+}
