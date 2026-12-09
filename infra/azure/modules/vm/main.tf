@@ -7,6 +7,7 @@ resource "azurerm_virtual_network" "feedbackhub" {
   location            = data.azurerm_resource_group.existing.location
   resource_group_name = data.azurerm_resource_group.existing.name
   address_space       = ["10.20.0.0/16"]
+  tags                = data.azurerm_resource_group.existing.tags
 }
 
 resource "azurerm_subnet" "feedbackhub" {
@@ -20,6 +21,7 @@ resource "azurerm_network_security_group" "feedbackhub" {
   name                = "feedbackhub-nsg"
   location            = data.azurerm_resource_group.existing.location
   resource_group_name = data.azurerm_resource_group.existing.name
+  tags                = data.azurerm_resource_group.existing.tags
 
   security_rule {
     name                       = "SSHFromMyIP"
@@ -45,12 +47,14 @@ resource "azurerm_public_ip" "feedbackhub" {
   resource_group_name = data.azurerm_resource_group.existing.name
   allocation_method   = "Static"
   sku                 = "Standard"
+  tags                = data.azurerm_resource_group.existing.tags
 }
 
 resource "azurerm_network_interface" "feedbackhub" {
   name                = "feedbackhub-nic"
   location            = data.azurerm_resource_group.existing.location
   resource_group_name = data.azurerm_resource_group.existing.name
+  tags                = data.azurerm_resource_group.existing.tags
 
   ip_configuration {
     name                          = "primary"
@@ -68,6 +72,7 @@ resource "azurerm_linux_virtual_machine" "feedbackhub" {
   admin_username                  = "azureadmin"
   disable_password_authentication = true
   network_interface_ids           = [azurerm_network_interface.feedbackhub.id]
+  tags                            = data.azurerm_resource_group.existing.tags
 
   admin_ssh_key {
     username   = "azureadmin"

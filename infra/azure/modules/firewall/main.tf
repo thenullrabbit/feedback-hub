@@ -5,6 +5,7 @@ resource "azurerm_public_ip" "firewall" {
   location            = var.location
   allocation_method   = "Static"
   sku                 = "Standard"
+  tags                = var.tags
 }
 
 resource "azurerm_firewall_policy" "this" {
@@ -13,6 +14,7 @@ resource "azurerm_firewall_policy" "this" {
   location                 = var.location
   sku                      = "Basic"
   threat_intelligence_mode = "Alert"
+  tags                     = var.tags
 }
 
 resource "azurerm_firewall" "this" {
@@ -22,6 +24,7 @@ resource "azurerm_firewall" "this" {
   sku_name            = "AZFW_VNet"
   sku_tier            = "Basic"
   firewall_policy_id  = azurerm_firewall_policy.this.id
+  tags                = var.tags
 
   ip_configuration {
     name                 = "traffic"

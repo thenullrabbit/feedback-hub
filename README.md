@@ -35,6 +35,8 @@ A feedback management platform where an organization can provide their employees
 
 The architect runs the S3 and GitHub state-access bootstrap in `infra/aws` and the Entra and Azure access bootstrap in `infra/azure/bootstrap`. Infrastructure CI tests both roots. Its deployment job applies the foundation in `infra/azure`.
 
+The [dev tags](infra/azure/dev-tags.json) supply `Application`, `Environment`, and `Owner`. Platform owns shared connectivity. Feedback Hub and Helpdesk each own their application resources.
+
 **Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
 
 ## Prerequisites
