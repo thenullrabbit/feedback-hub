@@ -22,11 +22,12 @@ override_resource {
 run "ci_network_access" {
   command = plan
   variables {
-    azure_subscription_id   = "00000000-0000-0000-0000-000000000001"
-    architect_object_id     = "00000000-0000-0000-0000-000000000002"
-    developer_email         = "developer@example.org"
-    devops_upn              = "devops@example.onmicrosoft.com"
-    devops_initial_password = "Mock-Only-Value-938!"
+    azure_subscription_id     = "00000000-0000-0000-0000-000000000001"
+    workload_billing_scope_id = "/providers/Microsoft.Billing/billingAccounts/test/billingProfiles/test/invoiceSections/test"
+    architect_object_id       = "00000000-0000-0000-0000-000000000002"
+    developer_email           = "developer@example.org"
+    devops_upn                = "devops@example.onmicrosoft.com"
+    devops_initial_password   = "Mock-Only-Value-938!"
   }
 
   assert {
