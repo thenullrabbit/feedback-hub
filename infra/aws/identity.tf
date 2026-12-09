@@ -2,7 +2,8 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  subject   = "repo:thenullrabbit/feedback-hub:environment:azure"
+  # GitHub includes the immutable owner and repository IDs in this repository’s OIDC subject.
+  subject   = "repo:thenullrabbit@127251087/feedback-hub@1484660386:environment:azure"
   state_key = "feedback-hub/foundation/${var.azure_subscription_id}/terraform.tfstate"
 }
 
