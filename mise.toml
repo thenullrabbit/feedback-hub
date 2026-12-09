@@ -40,6 +40,8 @@ description = "Lock Terraform providers for Apple Silicon and Linux CI"
 run = [
   "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=infra/azure/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=infra/azure/feedbackhub providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=infra/azure/helpdesk providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=infra/aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
 ]
 

@@ -37,6 +37,8 @@ The architect runs the S3 and GitHub state-access bootstrap in `infra/aws` and t
 
 The [dev tags](infra/azure/dev-tags.json) supply `Application`, `Environment`, and `Owner`. Platform owns shared connectivity. Feedback Hub and Helpdesk each own their application resources.
 
+Each application owns one subscription-level budget in its [Feedback Hub](infra/azure/feedbackhub/cost.tf) or [Helpdesk](infra/azure/helpdesk/cost.tf) Terraform state. Set the workload subscription ID and `budget_start_month` (YYYY-MM) to enable it. `monthly_budget` defaults to 10 in the subscription billing currency. The original Connectivity subscription bills in EUR. Confirm the currency of each new subscription. Supply `budget_alert_emails` or use the default subscription Owner recipients. Actual spend triggers email at 50%, 80%, and 100%, and forecast spend at 80% and 100%. Budget emails add no Azure charge and resources continue to run. [Azure budget guidance](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)
+
 **Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
 
 ## Prerequisites
