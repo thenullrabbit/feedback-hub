@@ -41,6 +41,35 @@ Each application owns one subscription-level budget in its [Feedback Hub](infra/
 
 The architect bootstrap declares two application subscriptions in the same Entra tenant, **Feedback Hub Dev** and **Helpdesk Dev**, using the configured MCA invoice section. Verify billing access and existing subscription IDs and aliases before the architect applies this configuration. The original subscription owns the connectivity hub and management spoke.
 
+The [architect bootstrap](infra/azure/bootstrap/azure_landing_zone.tf) places the two application subscriptions under **Workloads**. One group assignment audits missing `Owner` tags. After Azure evaluates it, open **Azure Policy → Compliance → Audit missing Owner tags → Resource compliance**. Connectivity stays outside the group.
+
+| Scope | Current setup | Proposed subscription boundary |
+|---|---|---|
+| Shared connectivity | `rg-connectivity-dev` contains the hub VNet (`10.40.0.0/16`) and management spoke (`10.30.0.0/16`). | **Connectivity subscription** owns both VNets and their reciprocal peering. The architect owns shared network changes. |
+| Application | `rg-feedbackhub-dev` contains the workload VNet (`10.20.0.0/16`) and workload subnet (`10.20.1.0/24`). | **Feedback Hub subscription** hosts the workload resource group. Future application resources and their costs belong here. |
+| Helpdesk | Helpdesk Dev is planned. | Start with one subscription-wide monthly budget. An optional Container Apps Consumption trial uses `rg-helpdesk-dev` in East US. |
+| Connection between scopes | The hub and workload spoke have reciprocal peering within one subscription. | The same connection crosses subscriptions. Each side references the other VNet by its full Azure resource ID. |
+
+```text
+Current · one subscription
+  Management spoke ◀──▶ Connectivity hub ◀──▶ Feedback Hub spoke
+
+Target · one Entra tenant, three subscriptions
+  ┌────── Connectivity subscription ──────┐       ┌── Feedback Hub subscription ──┐
+  │ Management spoke ◀──▶ Connectivity hub│ ◀───▶ │ Feedback Hub spoke             │
+  └───────────────────────────────────────┘       └────────────────────────────────┘
+
+  Helpdesk Dev subscription · standalone Container Apps trial
+```
+
+Arrows represent reciprocal VNet peering. The topology has four directional peerings. Routing traffic between the two spokes would require a separate design.
+
+**Access and delivery.** Today the architect is subscription Owner, and network CI has Network Contributor on both resource groups. The team bootstrap defines Reader for the guest developer and Contributor for the DevOps member on the workload resource group. In the target, keep those team grants at workload resource-group scope. The architect manages subscription bootstrap and access grants. Use a protected network workflow with narrowly scoped access to both VNet endpoints for cross-subscription peering. Routine workload deployments use a separate identity scoped to Feedback Hub.
+
+**Cutover.** Verify destination tenant, access, provider registration and workload state ownership. Recheck the old subnet for attachments. Create the replacement spoke disconnected, then remove only the old workload peering pair and establish the new pair using full cross-subscription VNet IDs. The reused prefix requires a brief workload peering interruption. Keep the old VNet for rollback until acceptance; to roll back, disconnect the replacement and restore the old workload peering pair.
+
+**Acceptance.** Give the destination its own state key and each directional peering a single owner. Update the live test to query both subscriptions. Verify all four peerings are Connected, that the hub and management spoke are in Connectivity, and that the workload spoke is in Feedback Hub Dev. Verify the app deployment identity is denied shared-network writes before releasing the application. Decide the first private client path, DevOps duties and release budget before adding compute.
+
 **Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
 
 ## Prerequisites
