@@ -1,5 +1,5 @@
-variable "developer_object_id" {
-  description = "Tenant object ID for the Application Developer."
+variable "developer_email" {
+  description = "External email for the Application Developer."
   type        = string
   nullable    = false
 }
@@ -14,4 +14,9 @@ variable "devops_upn" {
 variable "resource_group_id" {
   description = "Resource group where the team receives access."
   type        = string
+}
+
+variable "devops_initial_password" {
+  type      = string
+  sensitive = true
 }

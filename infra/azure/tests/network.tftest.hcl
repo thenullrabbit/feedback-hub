@@ -1,12 +1,3 @@
-mock_provider "azuread" {
-  mock_data "azuread_user" {
-    defaults = { user_type = "Guest" }
-  }
-}
-variables {
-  developer_object_id = "00000000-0000-0000-0000-000000000002"
-  devops_upn          = "devops@example.onmicrosoft.com"
-}
 mock_provider "azurerm" {}
 run "peerings" {
   command = plan

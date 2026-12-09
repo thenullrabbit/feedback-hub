@@ -9,22 +9,19 @@ terraform {
   }
 }
 
-# Portal onboarding owns invitation redemption and initial credentials.
-data "azuread_user" "developer" {
-  object_id = var.developer_object_id
-
-  lifecycle {
-    postcondition {
-      condition     = self.user_type == "Guest"
-      error_message = "The Developer object must be an Entra guest."
-    }
-  }
+resource "azuread_invitation" "developer" {
+  user_email_address = var.developer_email
+  redirect_url       = "https://portal.azure.com"
+  user_type          = "Guest"
+  message { language = "en-US" }
 }
 
 resource "azuread_user" "devops" {
-  display_name        = "Feedback Hub DevOps Engineer"
-  user_principal_name = var.devops_upn
-  company_name        = "FeedbackHub"
+  display_name          = "Feedback Hub DevOps Engineer"
+  user_principal_name   = var.devops_upn
+  password              = var.devops_initial_password
+  force_password_change = true
+  company_name          = "FeedbackHub"
 
   lifecycle {
     prevent_destroy = true
@@ -38,7 +35,7 @@ resource "azuread_user" "devops" {
 # Grant each identity its role on the Feedback Hub resource group.
 resource "azurerm_role_assignment" "team" {
   for_each = {
-    developer = { role = "Reader", principal_id = data.azuread_user.developer.object_id }
+    developer = { role = "Reader", principal_id = azuread_invitation.developer.user_id }
     devops    = { role = "Contributor", principal_id = azuread_user.devops.object_id }
   }
 

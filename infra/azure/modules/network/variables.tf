@@ -2,7 +2,6 @@ variable "name" { type = string }
 
 variable "group" { type = string }
 
-variable "location" { type = string }
 
 variable "cidr" { type = string }
 

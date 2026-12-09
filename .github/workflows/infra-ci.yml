@@ -39,6 +39,14 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
+      - name: Validate bootstrap Terraform
+        working-directory: infra/aws
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+          terraform test
+
       - name: Validate Azure Terraform
         run: |
           terraform fmt -check -recursive
@@ -52,51 +60,46 @@ jobs:
     name: ${{ github.event_name == 'push' && 'Terraform plan' || 'Deploy Azure infrastructure' }}
     needs: terraform
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     environment: azure
     concurrency:
       group: terraform-infra-${{ github.ref }}
       cancel-in-progress: false
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
-      ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-      ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
-      ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
-      ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ARM_TENANT_ID: ${{ vars.ARM_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.ARM_SUBSCRIPTION_ID }}
+      ARM_CLIENT_ID: ${{ vars.ARM_CLIENT_ID }}
+      ARM_USE_OIDC: "true"
 
     steps:
       - *checkout
       - *setup_terraform
 
-      - name: Prepare S3 state and initialize Terraform
+      - name: Assume AWS state role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.ARM_CLIENT_ID }}
+          tenant-id: ${{ env.ARM_TENANT_ID }}
+          subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
+
+      - name: Initialize existing S3 backend
+        env:
+          bucket: ${{ vars.TF_STATE_BUCKET }}
         run: |
-
           account=$(aws sts get-caller-identity --query Account --output text)
-          bucket="terraform-state-${account}-${AWS_REGION}"
-          owned=$(aws s3api list-buckets --query 'Buckets[].Name' --output json)
-          if ! jq -e --arg name "$bucket" 'index($name) != null' <<< "$owned" >/dev/null; then
-            options=()
-            if [[ "$AWS_REGION" != us-east-1 ]]; then
-              options+=(--create-bucket-configuration "LocationConstraint=$AWS_REGION")
-            fi
-            aws s3api create-bucket --bucket "$bucket" "${options[@]}"
-          fi
-          aws s3api put-bucket-versioning --bucket "$bucket" --expected-bucket-owner "$account" --versioning-configuration Status=Enabled
-
           key="feedback-hub/foundation/${ARM_SUBSCRIPTION_ID:?}/terraform.tfstate"
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=$bucket" -backend-config="region=$AWS_REGION" \
             -backend-config="key=$key" -backend-config="allowed_account_ids=[\"$account\"]"
-
-      - name: Verify the FeedbackHub directory name
-        run: |
-          az login --service-principal -u "$ARM_CLIENT_ID" -p="$ARM_CLIENT_SECRET" --tenant "$ARM_TENANT_ID" --output none
-          tenant_name=$(az rest --url "https://graph.microsoft.com/v1.0/organization/$ARM_TENANT_ID?\$select=displayName" --query displayName -o tsv)
-          if [[ "$tenant_name" != FeedbackHub ]]; then
-            echo "::error::Set the Entra directory display name to FeedbackHub and rerun."
-            exit 1
-          fi
 
       - name: Plan Azure resources
         run: terraform plan -input=false -no-color -lock-timeout=5m -out=azure.tfplan
