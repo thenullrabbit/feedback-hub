@@ -1,6 +1,6 @@
 variable "resource_group_name" {
   type        = string
-  description = "Resource group assigned to the active playground."
+  description = "Existing resource group for the network and VM."
 }
 
 variable "ssh_public_key_path" {

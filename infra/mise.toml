@@ -1,0 +1,50 @@
+[tools]
+terraform = "1.17.3"
+
+[settings]
+lockfile = true
+
+[tasks.lock_terraform_providers]
+description = "Lock Terraform providers for Apple Silicon and Linux CI"
+run = [
+  "terraform -chdir=azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
+]
+
+[tasks.terraform_plan]
+description = "Plan Azure infrastructure changes"
+env._.file = "azure/.env"
+run = "terraform -chdir=azure plan -input=false -out=azure.tfplan"
+
+[tasks.terraform_apply]
+description = "Apply the reviewed Azure infrastructure plan"
+env._.file = "azure/.env"
+run = "terraform -chdir=azure apply -input=false azure.tfplan"
+
+[tasks.create_ssh_key]
+description = "Create a local SSH key for Azure"
+run = '''
+mkdir -p "$HOME/.ssh"
+
+if [ -e "$HOME/.ssh/feedbackhub-azure" ] || [ -e "$HOME/.ssh/feedbackhub-azure.pub" ]; then
+  echo "An SSH key file already exists. Check it before generating another."
+  exit 1
+fi
+
+ssh-keygen -t ed25519 -f "$HOME/.ssh/feedbackhub-azure" -N "" -C "feedbackhub-azure"
+'''
+
+[tasks.format_terraform]
+description = "Format Terraform configuration"
+run = "terraform -chdir=azure fmt -recursive"
+
+[tasks.lint_infra_ci]
+description = "Check the infrastructure workflow"
+run = 'docker run --rm -v "$(cd .. && pwd):/repo:ro" -w /repo rhysd/actionlint:1.7.12 .github/workflows/infra-ci.yml'
+
+[tasks.infra_ci]
+description = "Run the infrastructure CI plan on GitHub for the current branch"
+run = '''
+branch=$(git symbolic-ref --quiet --short HEAD) || { echo "Check out a branch before running infrastructure CI." >&2; exit 1; }
+gh workflow run infra-ci.yml --ref "$branch" -f apply=false
+'''

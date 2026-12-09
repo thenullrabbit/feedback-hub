@@ -4,3 +4,5 @@ terraform.tfstate.d/
 *.tfstate.*
 *.tfplan
 crash.log
+*.tfvars
+*.tfvars.json
