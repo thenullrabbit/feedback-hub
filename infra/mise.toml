@@ -8,6 +8,7 @@ lockfile = true
 description = "Lock Terraform providers for Apple Silicon and Linux CI"
 run = [
   "terraform -chdir=azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=azure/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
 ]
 

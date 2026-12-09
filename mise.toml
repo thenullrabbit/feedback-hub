@@ -39,6 +39,7 @@ run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .gith
 description = "Lock Terraform providers for Apple Silicon and Linux CI"
 run = [
   "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=infra/azure/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=infra/aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
 ]
 
