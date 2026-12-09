@@ -43,6 +43,8 @@ The architect bootstrap declares two application subscriptions in the same Entra
 
 The [architect bootstrap](infra/azure/bootstrap/azure_landing_zone.tf) places the two application subscriptions under **Workloads**. One group assignment audits missing `Owner` tags. After Azure evaluates it, open **Azure Policy → Compliance → Audit missing Owner tags → Resource compliance**. Connectivity stays outside the group.
 
+The Owner audit checks an explicit list of Azure resource types. When introducing a taggable resource type that should carry an `Owner` tag, include its Azure Resource Manager type in the [policy definition](infra/azure/modules/azure-landing-zone/main.tf).
+
 | Scope | Current setup | Proposed subscription boundary |
 |---|---|---|
 | Shared connectivity | `rg-connectivity-dev` contains the hub VNet (`10.40.0.0/16`) and management spoke (`10.30.0.0/16`). | **Connectivity subscription** owns both VNets and their reciprocal peering. The architect owns shared network changes. |
@@ -73,6 +75,8 @@ Arrows represent reciprocal VNet peering. The topology has four directional peer
 Feedback Hub can enable its Basic registry with `enable_acr` after the destination resource group exists and recurring costs are approved. The default budget-only plan creates zero registries. With the registry enabled, `acr_storage_alert` optionally configures an email action group and storage alert, both disabled unless enabled explicitly. [Azure Container Registry pricing](https://azure.microsoft.com/en-us/pricing/details/container-registry/)
 
 Helpdesk's `enable_smoke_test` input defaults to false. Enabling it provisions a resource group and a Consumption Container Apps environment with a pinned HTTP sample that scales from zero to one replica. Review usage costs before enabling it. PostgreSQL and RabbitMQ are deferred. [Container Apps billing](https://learn.microsoft.com/en-us/azure/container-apps/billing)
+
+To verify a cold start after deploying the trial, get the URL with `terraform -chdir=infra/azure/helpdesk output -raw smoke_test_url` from the repository root. Request the URL once, then leave the app idle until its replica count reaches zero. Request the same URL again and verify it returns HTTP 200.
 
 **Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
 
