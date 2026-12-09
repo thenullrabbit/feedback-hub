@@ -1,6 +1,7 @@
 mock_provider "azurerm" {}
 
 variables {
+  tags  = { Application = "Example", Environment = "test", Owner = "Platform" }
   name  = "vnet-test"
   group = "rg-test"
   cidr  = "10.80.0.0/16"
@@ -8,6 +9,10 @@ variables {
 
 run "empty_network" {
   command = plan
+  assert {
+    condition     = azurerm_virtual_network.this.tags == var.tags
+    error_message = "The VNet must use the tags supplied by its owning scope."
+  }
   assert {
     condition     = length(azurerm_subnet.this) == 0 && contains(azurerm_virtual_network.this.address_space, var.cidr)
     error_message = "An empty VNet must use the supplied CIDR and have no subnets."

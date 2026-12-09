@@ -11,3 +11,9 @@ variable "management_subnet_id" {
   type        = string
   description = "ID of AzureFirewallManagementSubnet in the connectivity hub."
 }
+
+variable "tags" {
+  description = "Azure resource tags supplied by the owning scope."
+  type        = map(string)
+  nullable    = false
+}

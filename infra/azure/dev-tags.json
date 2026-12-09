@@ -1,0 +1,17 @@
+{
+  "connectivity": {
+    "Application": "Connectivity",
+    "Environment": "dev",
+    "Owner": "Platform"
+  },
+  "feedbackhub": {
+    "Application": "Feedback Hub",
+    "Environment": "dev",
+    "Owner": "Feedback Hub"
+  },
+  "helpdesk": {
+    "Application": "Helpdesk",
+    "Environment": "dev",
+    "Owner": "Helpdesk"
+  }
+}

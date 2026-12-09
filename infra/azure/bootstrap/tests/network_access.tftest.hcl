@@ -46,4 +46,12 @@ run "ci_network_access" {
     condition     = toset(values(azurerm_role_assignment.ci_network)[*].role_definition_name) == toset(["Network Contributor"])
     error_message = "Both assignments must grant the Network Contributor role."
   }
+
+  assert {
+    condition = (
+      azurerm_resource_group.foundation["rg-connectivity-dev"].tags == tomap({ Application = "Connectivity", Environment = "dev", Owner = "Platform" }) &&
+      azurerm_resource_group.foundation["rg-feedbackhub-dev"].tags == tomap({ Application = "Feedback Hub", Environment = "dev", Owner = "Feedback Hub" })
+    )
+    error_message = "Each resource group must identify its application, environment, and owning team."
+  }
 }

@@ -7,6 +7,7 @@ resource "azurerm_virtual_network" "this" {
   resource_group_name = data.azurerm_resource_group.this.name
   location            = data.azurerm_resource_group.this.location
   address_space       = [var.cidr]
+  tags                = var.tags
 }
 
 resource "azurerm_subnet" "this" {

@@ -1,4 +1,8 @@
-mock_provider "azurerm" {}
+mock_provider "azurerm" {
+  mock_data "azurerm_resource_group" {
+    defaults = { tags = { Application = "Example", Environment = "test", Owner = "Platform" } }
+  }
+}
 
 variables {
   resource_group_name = "rg-test"
@@ -7,6 +11,18 @@ variables {
 }
 run "restricted_ssh" {
   command = plan
+  assert {
+    condition = alltrue([
+      for tags in [
+        azurerm_linux_virtual_machine.feedbackhub.tags,
+        azurerm_virtual_network.feedbackhub.tags,
+        azurerm_network_security_group.feedbackhub.tags,
+        azurerm_network_interface.feedbackhub.tags,
+        azurerm_public_ip.feedbackhub.tags
+      ] : tags == tomap({ Application = "Example", Environment = "test", Owner = "Platform" })
+    ])
+    error_message = "The VM and its taggable networking resources must copy the resource group tags."
+  }
   assert {
     condition = (
       azurerm_linux_virtual_machine.feedbackhub.disable_password_authentication &&
