@@ -3,7 +3,11 @@ output "backend" {
   value = {
     bucket              = aws_s3_bucket.terraform_state.bucket
     region              = data.aws_region.current.region
-    key                 = "azure/${var.resource_group_name}/terraform.tfstate"
+    key                 = local.state_key
     allowed_account_ids = [data.aws_caller_identity.current.account_id]
   }
 }
+
+output "aws_role_arn" { value = module.ci_state.role_arn }
+
+output "azure_client_id" { value = module.azure_ci.client_id }

@@ -1,0 +1,5 @@
+# Architect bootstrap inputs. Supply the temporary password separately.
+azure_subscription_id = "<subscription UUID>"
+architect_object_id   = "<Architect Entra object ID>"
+developer_email       = "<guest email>"
+devops_upn            = "<member sign-in name>"

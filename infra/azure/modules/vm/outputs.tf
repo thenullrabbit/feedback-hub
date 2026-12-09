@@ -1,5 +1,5 @@
 output "resource_group_id" {
-  value = data.azurerm_resource_group.playground.id
+  value = data.azurerm_resource_group.existing.id
 }
 
 output "vm_public_ip" {
