@@ -56,6 +56,20 @@ jobs:
           terraform -chdir=bootstrap validate
           terraform -chdir=bootstrap test
 
+      - name: Test Feedback Hub workload
+        working-directory: infra/azure/feedbackhub
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+          terraform test
+
+      - name: Test Helpdesk workload
+        working-directory: infra/azure/helpdesk
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+          terraform test
+
       - name: Test Terraform modules
         working-directory: infra
         run: |
