@@ -27,3 +27,23 @@ variable "budget_alert_emails" {
   type        = set(string)
   default     = []
 }
+
+variable "enable_acr" {
+  description = "Create the billable Feedback Hub Basic registry."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "acr_storage_alert" {
+  description = "Omit to skip monitoring resources. Supply an email to provision a disabled storage alert and action group. Set enabled to true to activate both."
+  type = object({
+    email_address = string
+    enabled       = optional(bool, false)
+  })
+  default = null
+  validation {
+    condition     = var.acr_storage_alert == null || var.enable_acr
+    error_message = "Enable the Feedback Hub registry before configuring its storage alert."
+  }
+}
