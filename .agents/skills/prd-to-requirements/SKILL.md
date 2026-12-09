@@ -10,8 +10,8 @@ Create `requirements.md` from `prd.md`, treating the PRD as the source of truth 
 
 ## Inputs and output
 
-- Honor paths supplied by the user. Otherwise, use `../../../docs/PRD.md` as input and `docs/requirements.md` as output.
-- Before writing, read the entire PRD and, when present, the entire existing `docs/requirements.md` to learn the repository's current format and conventions.
+- Honor paths supplied by the user. Otherwise, use `../../../application/docs` as input and `../../../application/docs` as output.
+- Before writing, read the entire PRD and, when present, the entire existing `../../../application/docs` to learn the repository's current format and conventions.
 - Treat the existing requirements document as a structural example, not as authority for product scope. Resolve content against the PRD.
 - Write only the requested requirements file. Do not implement features or modify the PRD.
 

@@ -11,7 +11,7 @@ Implement exactly one use case supplied by the user, using its description and a
 ## Input and source of truth
 
 - Require one use-case ID in `UC-###` form. Matching may be case-insensitive, but preserve the canonical ID from the document.
-- Honor a user-supplied requirements path; otherwise use `docs/requirements.md`.
+- Honor a user-supplied requirements path; otherwise use `../../../application/docs`.
 - Read the use case's summary row and complete detailed section. Also read directly referenced dependencies and relevant product or architecture documentation.
 - If the ID does not exist, more than one ID was supplied, or the detailed section and summary disagree, stop and ask the user to resolve the problem. Do not edit files.
 - Treat the documented description and acceptance criteria as the implementation contract. Do not silently expand the feature.

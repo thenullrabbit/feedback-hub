@@ -1,22 +1,16 @@
-variable "resource_group_name" {
-  type        = string
-  description = "Resource group assigned to the active playground."
+variable "location" {
+  type    = string
+  default = "eastus"
 }
 
-variable "ssh_public_key_path" {
+variable "developer_object_id" {
+  description = "Tenant object ID for the Application Developer."
   type        = string
-  description = "Path to the local public SSH key."
+  nullable    = false
 }
 
-variable "ssh_source_cidr" {
+variable "devops_upn" {
+  description = "DevOps Engineer username in a verified tenant domain."
   type        = string
-  description = "Single public IPv4 address allowed to connect over SSH."
-
-  validation {
-    condition = (
-      can(cidrnetmask(var.ssh_source_cidr)) &&
-      endswith(var.ssh_source_cidr, "/32")
-    )
-    error_message = "Use your public IPv4 address followed by /32."
-  }
+  nullable    = false
 }

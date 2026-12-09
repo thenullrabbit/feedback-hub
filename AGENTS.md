@@ -2,13 +2,6 @@
 
 This file provides guidance to AI Agents when working with code in this repository.
 
-## Build Commands
-- **Full build with tests**: `./mvnw clean verify`
-- **Single test class**: `./mvnw test -Dtest=com.example.MyTestClass`
-- **Run application**: `./mvnw spring-boot:run`
-- **Code formatting**: `./mvnw spotless:apply`
-- **Docker image build**: `./mvnw clean compile spring-boot:build-image -DskipTests`
-
 ## Commit and Pull Request Guidelines
 
 ### Commit Messages

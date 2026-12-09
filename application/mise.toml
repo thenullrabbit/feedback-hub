@@ -2,7 +2,6 @@
 java = "temurin-25"
 maven = "3.10.1"
 node = "26"
-terraform = "1.17.3"
 
 [settings]
 lockfile = true
@@ -33,24 +32,7 @@ run = "./mvnw -ntp verify"
 
 [tasks.lint_ci]
 description = "Check the GitHub Actions CI workflow"
-run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .github/workflows/app-ci.yml .github/workflows/infra-ci.yml'
-
-[tasks.lock_terraform_providers]
-description = "Lock Terraform providers for Apple Silicon and Linux CI"
-run = [
-  "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
-  "terraform -chdir=infra/aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
-]
-
-[tasks.terraform_plan]
-description = "Plan Azure infrastructure changes"
-env._.file = "infra/azure/.env"
-run = "terraform -chdir=infra/azure plan -input=false -out=azure.tfplan"
-
-[tasks.terraform_apply]
-description = "Apply the reviewed Azure infrastructure plan"
-env._.file = "infra/azure/.env"
-run = "terraform -chdir=infra/azure apply -input=false azure.tfplan"
+run = 'docker run --rm -v "$(cd .. && pwd):/repo:ro" -w /repo rhysd/actionlint:1.7.12 .github/workflows/app-ci.yml'
 
 [tasks.build_image]
 vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
@@ -84,23 +66,6 @@ run = [
   "docker manifest create {{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}} --amend {{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}-amd64 --amend {{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}-arm64",
   "docker manifest push {{vars.DOCKER_IMAGE_NAME}}:{{vars.VERSION}}",
 ]
-
-[tasks.create_ssh_key]
-description = "Create a local SSH key for Azure"
-run = '''
-mkdir -p "$HOME/.ssh"
-
-if [ -e "$HOME/.ssh/feedbackhub-azure" ] || [ -e "$HOME/.ssh/feedbackhub-azure.pub" ]; then
-  echo "An SSH key file already exists. Check it before generating another."
-  exit 1
-fi
-
-ssh-keygen -t ed25519 -f "$HOME/.ssh/feedbackhub-azure" -N "" -C "feedbackhub-azure"
-'''
-
-[tasks.format_terraform]
-description = "Format Terraform configuration"
-run = "terraform -chdir=infra/azure fmt -recursive"
 
 [tasks.start]
 description = "Start the application"

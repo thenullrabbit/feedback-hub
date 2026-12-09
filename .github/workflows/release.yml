@@ -8,16 +8,14 @@ env:
 on:
   push:
     branches: [ "release" ]
-    paths-ignore:
-      - "*.md"
-      - ".gitignore"
-      - ".gitattributes"
-      - ".sdkmanrc"
-      - "README.md"
-      - "LICENSE"
-      - "Taskfile.yml"
-      - "renovate.json"
-      - "docs/**"
+    paths:
+      - 'application/**'
+      - '!application/**/*.md'
+      - '.github/workflows/release.yml'
+
+defaults:
+  run:
+    working-directory: application
 
 jobs:
   build:
@@ -28,6 +26,8 @@ jobs:
 
       - name: Install mise
         uses: jdx/mise-action@v5
+        with:
+          working_directory: application
 
 #      - name: Install Task
 #        uses: go-task/setup-task@v2

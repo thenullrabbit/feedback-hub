@@ -31,13 +31,15 @@ A feedback management platform where an organization can provide their employees
 * **Testing:** JUnit 5, Spring Boot Test, Spring Modulith Test, Testcontainers, Awaitility, ArchUnit, Taikai, and Spring Test Profiler
 * **Code quality:** JaCoCo and SonarQube
 
+Run the application commands below from `application/`. Infrastructure commands run from `infra/`.
+
 ## Prerequisites
 * JDK 25
 * Docker and Docker Compose
 * [Ollama](https://ollama.com/) with [qwen3:8b](https://ollama.com/library/qwen3) model
 * Your favourite IDE (Recommended: [IntelliJ IDEA](https://www.jetbrains.com/idea/))
 
-Follow the [Installation Guide](docs/installation.md) to install the required tools.
+Follow the [Installation Guide](application/docs/installation.md) to install the required tools.
 
 Verify the prerequisites:
 
@@ -103,7 +105,7 @@ $ mise run restart
 
 ## Deploying on k8s cluster
 
-Set up a Kind cluster following [Installation Guide](docs/installation.md)
+Set up a Kind cluster following [Installation Guide](application/docs/installation.md)
 
 ```shell
 # create kind cluster 
@@ -138,7 +140,7 @@ To use OpenAI, provide an API key and optionally choose a model:
 $ AI_PROVIDER=openai OPENAI_API_KEY=<your-api-key> OPENAI_MODEL=gpt-5 ./mvnw spring-boot:run
 ```
 
-These environment variables map to the Spring AI settings in [`src/main/resources/application.properties`](src/main/resources/application.properties). 
+These environment variables map to the Spring AI settings in [`src/main/resources/application.properties`](application/feedbackhub/src/main/resources/application.properties).
 
 `OLLAMA_URL` can also be set when Ollama is running somewhere other than `http://localhost:11434`.
 
@@ -151,10 +153,10 @@ $ AI_PROVIDER=ollama OLLAMA_MODEL=<model-name> ./mvnw spring-boot:run
 
 Using an environment variable requires no source-file changes. To make another Ollama model the project default, update every place that declares or prepares the default model:
 
-* [`src/main/resources/application.properties`](src/main/resources/application.properties) for the application default.
-* [`docker/compose.yml`](docker/compose.yml) and [`docker/ollama-entrypoint.sh`](docker/ollama-entrypoint.sh) for Docker Compose.
-* [`k8s/manifests/config.yaml`](k8s/manifests/config.yaml) for Kubernetes.
-* This README and [`docs/installation.md`](docs/installation.md) to keep the setup instructions current.
+* [`src/main/resources/application.properties`](application/feedbackhub/src/main/resources/application.properties) for the application default.
+* [`docker/compose.yml`](application/docker/compose.yml) and [`docker/ollama-entrypoint.sh`](application/docker/ollama-entrypoint.sh) for Docker Compose.
+* [`k8s/manifests/config.yaml`](application/k8s/manifests/config.yaml) for Kubernetes.
+* This README and [`application/docs`](application/docs/installation.md) to keep the setup instructions current.
 
 ## Using SonarQube MCP
 
