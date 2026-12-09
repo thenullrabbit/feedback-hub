@@ -70,6 +70,8 @@ Arrows represent reciprocal VNet peering. The topology has four directional peer
 
 **Acceptance.** Give the destination its own state key and each directional peering a single owner. Update the live test to query both subscriptions. Verify all four peerings are Connected, that the hub and management spoke are in Connectivity, and that the workload spoke is in Feedback Hub Dev. Verify the app deployment identity is denied shared-network writes before releasing the application. Decide the first private client path, DevOps duties and release budget before adding compute.
 
+Feedback Hub can enable its Basic registry with `enable_acr` after the destination resource group exists and recurring costs are approved. The default budget-only plan creates zero registries. With the registry enabled, `acr_storage_alert` optionally configures an email action group and storage alert, both disabled unless enabled explicitly. [Azure Container Registry pricing](https://azure.microsoft.com/en-us/pricing/details/container-registry/)
+
 **Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
 
 ## Prerequisites
