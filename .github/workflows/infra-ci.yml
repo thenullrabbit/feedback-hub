@@ -3,11 +3,7 @@ name: Infrastructure CI
 on:
   workflow_dispatch:
   push:
-    branches-ignore: [main]
-    paths: ['infra/**', '.github/workflows/infra-ci.yml']
-  pull_request:
-    branches: [main]
-    types: [closed]
+    branches: ['**']
     paths: ['infra/**', '.github/workflows/infra-ci.yml']
 
 permissions:
@@ -16,7 +12,7 @@ permissions:
 jobs:
   terraform:
     name: Test ${{ matrix.root.name }}
-    if: &run_checks github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.deleted) || github.event.pull_request.merged == true
+    if: &run_checks github.event_name == 'workflow_dispatch' || !github.event.deleted
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -71,10 +67,30 @@ jobs:
             terraform -chdir="$module" test
           done
 
+  merged_pr:
+    name: Verify merged networking revision
+    if: github.event_name == 'push' && !github.event.deleted && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.check.outputs.merged }}
+    steps:
+      - name: Check that the pushed commit came from a PR merged into main
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          merged=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" 'any(.[][]; .merged_at != null
+              and .base.repo.full_name == $repo and .base.ref == "main" and .merge_commit_sha == $sha)')
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+
   plan:
     name: Plan shared networking
-    needs: [terraform, modules]
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.base_ref == 'main'
+    needs: [terraform, modules, merged_pr]
+    if: needs.merged_pr.outputs.merged == 'true'
     runs-on: ubuntu-latest
     defaults: &network_defaults
       run:
