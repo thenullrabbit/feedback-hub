@@ -30,6 +30,6 @@ run "group_the_two_application_subscriptions" {
       feedbackhub-dev = "/subscriptions/${module.feedbackhub_dev.subscription_id}"
       helpdesk-dev    = "/subscriptions/${module.helpdesk_dev.subscription_id}"
     }
-    error_message = "The architect bootstrap must associate exactly Feedback Hub Dev and Helpdesk Dev with Workloads."
+    error_message = "Workloads must contain exactly the Feedback Hub Dev and Helpdesk Dev subscriptions."
   }
 }

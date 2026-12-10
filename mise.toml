@@ -38,8 +38,8 @@ run = 'docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 .gith
 [tasks.lock_terraform_providers]
 description = "Lock Terraform providers for Apple Silicon and Linux CI"
 run = [
-  "terraform -chdir=infra/azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
-  "terraform -chdir=infra/azure/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=infra/azure/shared/networking providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=infra/azure/shared/governance providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=infra/azure/feedbackhub providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=infra/azure/helpdesk providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=infra/aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
@@ -48,12 +48,12 @@ run = [
 [tasks.terraform_plan]
 description = "Plan Azure infrastructure changes"
 env._.file = "infra/azure/.env"
-run = "terraform -chdir=infra/azure plan -input=false -out=azure.tfplan"
+run = "terraform -chdir=infra/azure/shared/networking plan -input=false -out=azure.tfplan"
 
 [tasks.terraform_apply]
 description = "Apply the reviewed Azure infrastructure plan"
 env._.file = "infra/azure/.env"
-run = "terraform -chdir=infra/azure apply -input=false azure.tfplan"
+run = "terraform -chdir=infra/azure/shared/networking apply -input=false azure.tfplan"
 
 [tasks.build_image]
 vars.VERSION = "{{exec(command='./mvnw -pl feedbackhub help:evaluate -Dexpression=project.version -q -DforceStdout')}}"
