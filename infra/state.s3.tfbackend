@@ -1,0 +1,3 @@
+bucket              = "terraform-state-110980421021-eu-north-1"
+region              = "eu-north-1"
+allowed_account_ids = ["110980421021"]

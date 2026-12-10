@@ -2,11 +2,6 @@ name: Infrastructure CI
 
 on:
   workflow_dispatch:
-    inputs:
-      apply:
-        description: Apply the foundation plan on main
-        type: boolean
-        default: false
   push:
     branches-ignore: [main]
     paths: ['infra/**', '.github/workflows/infra-ci.yml']
@@ -18,17 +13,20 @@ on:
 permissions:
   contents: read
 
-defaults:
-  run:
-    shell: bash
-    working-directory: infra/azure
-
 jobs:
   terraform:
-    name: Terraform checks
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.deleted) || github.event.pull_request.merged == true
+    name: Test ${{ matrix.root.name }}
+    if: &run_checks github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.deleted) || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
-
+    strategy:
+      fail-fast: false
+      matrix:
+        root:
+          - { name: AWS state backend, directory: infra/aws }
+          - { name: Azure governance, directory: infra/azure/shared/governance }
+          - { name: Feedback Hub, directory: infra/azure/feedbackhub }
+          - { name: Helpdesk, directory: infra/azure/helpdesk }
+          - { name: Azure networking, directory: infra/azure/shared/networking }
     steps:
       - &checkout
         uses: actions/checkout@v7
@@ -39,89 +37,84 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - name: Validate AWS state bootstrap
-        working-directory: infra/aws
-        run: |
-          terraform fmt -check -recursive
-          terraform init -backend=false -input=false -lockfile=readonly
-          terraform validate
-          terraform test
-
-      - name: Validate Azure Terraform
-        run: |
-          terraform fmt -check -recursive
-          terraform init -backend=false -input=false -lockfile=readonly
-          terraform validate
-          terraform -chdir=bootstrap init -backend=false -input=false -lockfile=readonly
-          terraform -chdir=bootstrap validate
-          terraform -chdir=bootstrap test
-
-      - name: Test Feedback Hub workload
-        working-directory: infra/azure/feedbackhub
+      - name: Initialize, validate, and test
+        working-directory: ${{ matrix.root.directory }}
         run: |
           terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
           terraform test
 
-      - name: Test Helpdesk workload
-        working-directory: infra/azure/helpdesk
-        run: |
-          terraform init -backend=false -input=false -lockfile=readonly
-          terraform validate
-          terraform test
+  modules:
+    name: Test reusable Terraform modules
+    if: *run_checks
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup_terraform
+
+      - name: Check Terraform formatting
+        working-directory: infra
+        run: terraform fmt -check -recursive
+
+      - name: Install locked Azure providers for module tests
+        working-directory: infra/azure/shared/governance
+        run: terraform init -backend=false -input=false -lockfile=readonly
 
       - name: Test Terraform modules
         working-directory: infra
+        shell: bash
         run: |
-          for module in aws/modules/* azure/modules/*; do
+          # Modules use the governance root as their local provider mirror.
+          for module in azure/modules/*; do
             compgen -G "$module/tests/*.tftest.hcl" > /dev/null || { echo "Missing tests in $module"; exit 1; }
-            case "$module" in
-              aws/*)   providers="$PWD/aws/.terraform/providers" ;;
-              azure/*) providers="$PWD/azure/bootstrap/.terraform/providers" ;;
-            esac
-            terraform -chdir="$module" init -backend=false -input=false -plugin-dir="$providers"
+            terraform -chdir="$module" init -backend=false -input=false -plugin-dir="$PWD/azure/shared/governance/.terraform/providers"
             terraform -chdir="$module" test
           done
 
-      - name: Test Azure root configuration
-        run: terraform test
-
-  deploy:
-    name: ${{ github.event_name == 'push' && 'Terraform plan' || 'Deploy Azure infrastructure' }}
-    needs: terraform
+  plan:
+    name: Plan shared networking
+    needs: [terraform, modules]
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.base_ref == 'main'
     runs-on: ubuntu-latest
-    permissions:
+    defaults: &network_defaults
+      run:
+        shell: bash
+        working-directory: infra/azure/shared/networking
+    permissions: &cloud_permissions
       contents: read
       id-token: write
     environment: azure
-    concurrency:
-      group: terraform-infra-${{ github.ref }}
-      cancel-in-progress: false
-    env:
+    env: &cloud_env
       AWS_REGION: ${{ vars.AWS_REGION }}
       ARM_TENANT_ID: ${{ vars.ARM_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ vars.ARM_SUBSCRIPTION_ID }}
       ARM_CLIENT_ID: ${{ vars.ARM_CLIENT_ID }}
       ARM_USE_OIDC: "true"
 
+    outputs:
+      changed: ${{ steps.plan.outputs.changed }}
+      fingerprint: ${{ steps.save.outputs.fingerprint }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - *checkout
       - *setup_terraform
-
-      - name: Assume AWS state role
-        uses: aws-actions/configure-aws-credentials@v5
+      - &aws_login
+        name: Assume AWS state role
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Sign in to Azure
-        uses: azure/login@v2
+      - &azure_login
+        name: Sign in to Azure
+        uses: azure/login@v3.1.0
         with:
           client-id: ${{ env.ARM_CLIENT_ID }}
           tenant-id: ${{ env.ARM_TENANT_ID }}
           subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
 
-      - name: Initialize existing S3 backend
+      - &init_backend
+        name: Initialize existing S3 backend
         env:
           bucket: ${{ vars.TF_STATE_BUCKET }}
         run: |
@@ -131,36 +124,133 @@ jobs:
             -backend-config="bucket=$bucket" -backend-config="region=$AWS_REGION" \
             -backend-config="key=$key" -backend-config="allowed_account_ids=[\"$account\"]"
 
-      - name: Plan Azure resources
-        run: terraform plan -input=false -no-color -lock-timeout=5m -out=azure.tfplan
-
-      - name: Check reviewed foundation changes
+      - name: Plan Azure hub-and-spoke networking
+        id: plan
         run: |
-          # Hash the planned operations, excluding run timestamps. Keep plan values out of the logs.
-          digest=$(terraform show -json azure.tfplan | jq -cS '{
-            resource_changes: [.resource_changes[]? | select(.change.actions != ["no-op"] or .previous_address or .change.importing)] | sort_by(.address, .deposed),
-            output_changes: (.output_changes // {} | with_entries(select(.value.actions != ["no-op"]))),
-            resource_drift: (.resource_drift // [] | sort_by(.address)),
-            deferred_changes: (.deferred_changes // []),
-            action_invocations: (.action_invocations // [])
-          }' | sha256sum | cut -d' ' -f1)
-          echo "Foundation plan digest: $digest"
-          # A PR can pin its reviewed digest on a line of its own. Read its body as data.
-          reviewed=$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | tr -d '\r' | sed -n 's/^Reviewed foundation plan: //p')
-          if [[ -n "$reviewed" && "$reviewed" != "$digest" ]]; then
-            echo "::error::Foundation changes differ from the digest reviewed on this PR."
+          status=0
+          terraform plan -input=false -no-color -lock-timeout=5m -detailed-exitcode -out=azure.tfplan || status=$?
+          case "$status" in
+            0) echo "changed=false" >> "$GITHUB_OUTPUT"
+               echo "Shared networking has no changes. Proceeding directly to the live topology test." >> "$GITHUB_STEP_SUMMARY" ;;
+            2) echo "changed=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
+      - name: Fingerprint and encrypt the saved plan
+        id: save
+        if: steps.plan.outputs.changed == 'true'
+        env:
+          PLAN_KEY: ${{ secrets.NETWORK_PLAN_ENCRYPTION_KEY }}
+        run: |
+          : "${PLAN_KEY:?Configure NETWORK_PLAN_ENCRYPTION_KEY in the azure environment}"
+          fingerprint=$(sha256sum azure.tfplan | cut -d' ' -f1)
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            --output azure.tfplan.gpg azure.tfplan 3<<<"$PLAN_KEY"
+          {
+            echo "### Shared networking plan awaiting architect review"
+            echo "Review the Terraform plan in this job's log for commit \`$GITHUB_SHA\`."
+            echo "Approve the networking-review deployment with this SHA-256 as the review comment:"
+            echo "\`$fingerprint\`"
+            echo "Only shared networking is eligible for apply. The other four roots require separate deployments."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save encrypted plan for review
+        id: upload
+        if: steps.plan.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: networking-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: infra/azure/shared/networking/azure.tfplan.gpg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Verify live Azure network topology
+        id: topology
+        if: steps.plan.outputs.changed == 'false'
+        run: &topology_test |
+          terraform -chdir=tests/live init -input=false -lockfile=readonly
+          terraform -chdir=tests/live test -var="subscription_id=$ARM_SUBSCRIPTION_ID"
+
+      - name: Report topology verification
+        if: always() && steps.plan.outputs.changed == 'false'
+        run: echo "Live topology test — ${{ steps.topology.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
+  review:
+    name: Architect approval for shared networking
+    needs: plan
+    if: needs.plan.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment: networking-review
+    permissions:
+      actions: read
+    steps:
+      - name: Verify architect approval for this plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHITECT: ${{ vars.NETWORK_ARCHITECT_LOGIN }}
+          FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
+        run: |
+          : "${ARCHITECT:?Set NETWORK_ARCHITECT_LOGIN to the GitHub login of the architect}"
+          : "${FINGERPRINT:?Missing plan fingerprint}"
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -er --arg architect "$ARCHITECT" --arg digest "$FINGERPRINT" '
+              [.[] | select(.state == "approved" and (.user.login | ascii_downcase) == ($architect | ascii_downcase)
+                and any(.environments[]; .name == "networking-review")) | .comment | select(. != null and . != "")] |
+              if index($digest) then "matched" elif length == 0 then "missing" else "mismatch" end')
+          echo "Architect review fingerprint — $result" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$result" != matched ]]; then
+            echo "::error::The architect must approve this exact networking plan."
             exit 1
           fi
 
-      - name: Apply foundation plan
-        id: apply
-        if: >-
-          (github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.base_ref == 'main') ||
-          (github.event_name == 'workflow_dispatch' && inputs.apply && github.ref == 'refs/heads/main')
-        run: terraform apply -input=false -lock-timeout=5m azure.tfplan
+  apply:
+    name: Apply approved shared networking plan
+    needs: [plan, review]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: shared-networking-apply
+      cancel-in-progress: false
+    defaults: *network_defaults
+    permissions: *cloud_permissions
+    environment: azure
+    env: *cloud_env
+    steps:
+      - *checkout
+      - *setup_terraform
+      - name: Download the reviewed plan artifact
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact_id }}
+          path: infra/azure/shared/networking
+          merge-multiple: true
 
-      - name: Verify live Azure network topology
-        if: steps.apply.outcome == 'success'
+      - name: Decrypt and verify the saved plan
+        env:
+          PLAN_KEY: ${{ secrets.NETWORK_PLAN_ENCRYPTION_KEY }}
+          FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
         run: |
-          terraform -chdir=tests/live init -input=false -lockfile=readonly
-          terraform -chdir=tests/live test -var="subscription_id=$ARM_SUBSCRIPTION_ID"
+          : "${PLAN_KEY:?Missing plan encryption key}"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt \
+            --output azure.tfplan azure.tfplan.gpg 3<<<"$PLAN_KEY"
+          echo "$FINGERPRINT  azure.tfplan" | sha256sum -c -
+
+      - *aws_login
+      - *azure_login
+      - *init_backend
+      - name: Apply the saved plan
+        id: apply
+        run: terraform apply -input=false -lock-timeout=5m azure.tfplan
+      - name: Verify live Azure network topology
+        id: topology
+        run: *topology_test
+
+      - name: Report approved deployment
+        if: always()
+        run: |
+          {
+            echo "### Shared networking"
+            echo "Saved plan apply — ${{ steps.apply.outcome }}"
+            echo "Live topology test — ${{ steps.topology.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"

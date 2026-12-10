@@ -33,17 +33,17 @@ A feedback management platform where an organization can provide their employees
 
 ## Azure landing zone
 
-The architect runs the S3 and GitHub state-access bootstrap in `infra/aws` and the Entra and Azure access bootstrap in `infra/azure/bootstrap`. Infrastructure CI tests both roots. Its deployment job applies the foundation in `infra/azure`.
+The architect runs the S3 and GitHub state-access bootstrap in `infra/aws` and the Azure subscription and governance setup in `infra/azure/shared/governance`. Infrastructure CI tests both roots. Its deployment job applies the hub, the management and workload spokes, and their peerings from `infra/azure/shared/networking`.
 
 The [dev tags](infra/azure/dev-tags.json) supply `Application`, `Environment`, and `Owner`. Platform owns shared connectivity. Feedback Hub and Helpdesk each own their application resources.
 
 Each application owns one subscription-level budget in its [Feedback Hub](infra/azure/feedbackhub/cost.tf) or [Helpdesk](infra/azure/helpdesk/cost.tf) Terraform state. Set the workload subscription ID and `budget_start_month` (YYYY-MM) to enable it. `monthly_budget` defaults to 10 in the subscription billing currency. The original Connectivity subscription bills in EUR. Confirm the currency of each new subscription. Supply `budget_alert_emails` or use the default subscription Owner recipients. Actual spend triggers email at 50%, 80%, and 100%, and forecast spend at 80% and 100%. Budget emails add no Azure charge and resources continue to run. [Azure budget guidance](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)
 
-The architect bootstrap declares two application subscriptions in the same Entra tenant, **Feedback Hub Dev** and **Helpdesk Dev**, using the configured MCA invoice section. Verify billing access and existing subscription IDs and aliases before the architect applies this configuration. The original subscription owns the connectivity hub and management spoke.
+When the architect applies the subscription and governance setup, Terraform creates **Feedback Hub Dev** and **Helpdesk Dev** in the same Entra tenant using the configured MCA invoice section. Verify billing access and existing subscription IDs and aliases before the architect applies this configuration. The original subscription owns the connectivity hub and management spoke.
 
-The [architect bootstrap](infra/azure/bootstrap/azure_landing_zone.tf) places the two application subscriptions under **Workloads**. One group assignment audits missing `Owner` tags. After Azure evaluates it, open **Azure Policy → Compliance → Audit missing Owner tags → Resource compliance**. Connectivity stays outside the group.
+The setup places both subscriptions under [Workloads](infra/azure/shared/governance/workloads.tf), assigns a policy that audits missing `Owner` tags, and configures team and CI access. After Azure evaluates it, open **Azure Policy → Compliance → Audit missing Owner tags → Resource compliance**. Connectivity stays outside the group.
 
-The Owner audit checks an explicit list of Azure resource types. When introducing a taggable resource type that should carry an `Owner` tag, include its Azure Resource Manager type in the [policy definition](infra/azure/modules/azure-landing-zone/main.tf).
+The Owner audit checks an explicit list of Azure resource types. When introducing a taggable resource type that should carry an `Owner` tag, include its Azure Resource Manager type in the [policy definition](infra/azure/modules/workloads/main.tf).
 
 | Scope | Current setup | Proposed subscription boundary |
 |---|---|---|
@@ -68,6 +68,10 @@ Arrows represent reciprocal VNet peering. The topology has four directional peer
 
 **Access and delivery.** Today the architect is subscription Owner, and network CI has Network Contributor on both resource groups. The team bootstrap defines Reader for the guest developer and Contributor for the DevOps member on the workload resource group. In the target, keep those team grants at workload resource-group scope. The architect manages subscription bootstrap and access grants. Use a protected network workflow with narrowly scoped access to both VNet endpoints for cross-subscription peering. Routine workload deployments use a separate identity scoped to Feedback Hub.
 
+**Shared networking CI.** Feature pushes and manual runs run Terraform checks. After an infrastructure PR merges into `main`, CI plans shared networking. A zero-change plan goes directly to the live topology test. For a changed plan, read the plan in the Actions log, then approve the `networking-review` deployment with the SHA-256 from the job summary as the entire review comment. CI verifies the architect’s approval and the saved file before applying it and testing topology. If the plan expires or Terraform reports it is stale, rerun **all jobs** for the merged run and review the new plan.
+
+Restrict the `azure` and `networking-review` GitHub environments to `main`. Set the architect as required reviewer on `networking-review` and set its `NETWORK_ARCHITECT_LOGIN` variable to their GitHub login. The `azure` environment needs a randomly generated, single-line `NETWORK_PLAN_ENCRYPTION_KEY` secret. CI encrypts changed plans before uploading them and retains them for seven days.
+
 **Cutover.** Verify destination tenant, access, provider registration and workload state ownership. Recheck the old subnet for attachments. Create the replacement spoke disconnected, then remove only the old workload peering pair and establish the new pair using full cross-subscription VNet IDs. The reused prefix requires a brief workload peering interruption. Keep the old VNet for rollback until acceptance; to roll back, disconnect the replacement and restore the old workload peering pair.
 
 **Acceptance.** Give the destination its own state key and each directional peering a single owner. Update the live test to query both subscriptions. Verify all four peerings are Connected, that the hub and management spoke are in Connectivity, and that the workload spoke is in Feedback Hub Dev. Verify the app deployment identity is denied shared-network writes before releasing the application. Decide the first private client path, DevOps duties and release budget before adding compute.
@@ -78,7 +82,7 @@ Helpdesk's `enable_smoke_test` input defaults to false. Enabling it provisions a
 
 To verify a cold start after deploying the trial, get the URL with `terraform -chdir=infra/azure/helpdesk output -raw smoke_test_url` from the repository root. Request the URL once, then leave the app idle until its replica count reaches zero. Request the same URL again and verify it returns HTTP 200.
 
-**Existing installation.** Before running either bootstrap against an existing installation, identify and back up the authoritative bootstrap state securely. Transfer its existing Entra application, service principal, owner, federated credential, resource groups, role assignments, provider registration and any tracked team identities to the Azure bootstrap state. Keep S3 and its IAM resources in the AWS state. Set `state_key` to the foundation's current S3 object key. Verify both plans preserve the existing resource IDs before applying either bootstrap.
+**Terraform state.** The architect manages the S3 bucket and its IAM resources from this Mac using the Git-ignored local state at `infra/aws/terraform.tfstate`. Keep that file readable only by its owner. After AWS bootstrap changes, refresh its encrypted recovery snapshot at `feedback-hub/bootstrap/aws/terraform.tfstate` in the versioned state bucket. All Azure roots use S3. Initialize the Azure subscription and governance setup from `infra/` with `terraform -chdir=azure/shared/governance init -backend-config=../../../state.s3.tfbackend`. Its state key is `platform/bootstrap/azure/terraform.tfstate`. The network foundation and each application use separate keys. Set the AWS bootstrap input `state_key` to the foundation key used by network CI.
 
 ## Prerequisites
 * JDK 25

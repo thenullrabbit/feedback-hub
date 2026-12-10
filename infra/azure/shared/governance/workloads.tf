@@ -1,5 +1,5 @@
 module "workloads" {
-  source = "../modules/azure-landing-zone"
+  source = "../../modules/workloads"
 
   name                         = "workloads"
   display_name                 = "Workloads"

@@ -8,4 +8,4 @@ output "backend" {
   }
 }
 
-output "aws_role_arn" { value = module.ci_state.role_arn }
+output "aws_role_arn" { value = aws_iam_role.ci.arn }

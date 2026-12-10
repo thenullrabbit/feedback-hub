@@ -8,13 +8,13 @@ override_module {
 }
 
 override_resource {
-  target          = azurerm_resource_group.foundation["rg-feedbackhub-dev"]
+  target          = azurerm_resource_group.dev["rg-feedbackhub-dev"]
   override_during = plan
   values          = { id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-feedbackhub-dev" }
 }
 
 override_resource {
-  target          = azurerm_resource_group.foundation["rg-connectivity-dev"]
+  target          = azurerm_resource_group.dev["rg-connectivity-dev"]
   override_during = plan
   values          = { id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-connectivity-dev" }
 }
@@ -50,8 +50,8 @@ run "ci_network_access" {
 
   assert {
     condition = (
-      azurerm_resource_group.foundation["rg-connectivity-dev"].tags == tomap({ Application = "Connectivity", Environment = "dev", Owner = "Platform" }) &&
-      azurerm_resource_group.foundation["rg-feedbackhub-dev"].tags == tomap({ Application = "Feedback Hub", Environment = "dev", Owner = "Feedback Hub" })
+      azurerm_resource_group.dev["rg-connectivity-dev"].tags == tomap({ Application = "Connectivity", Environment = "dev", Owner = "Platform" }) &&
+      azurerm_resource_group.dev["rg-feedbackhub-dev"].tags == tomap({ Application = "Feedback Hub", Environment = "dev", Owner = "Feedback Hub" })
     )
     error_message = "Each resource group must identify its application, environment, and owning team."
   }

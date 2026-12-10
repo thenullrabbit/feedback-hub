@@ -7,22 +7,33 @@ lockfile = true
 [tasks.lock_terraform_providers]
 description = "Lock Terraform providers for Apple Silicon and Linux CI"
 run = [
-  "terraform -chdir=azure providers lock -platform=darwin_arm64 -platform=linux_amd64",
-  "terraform -chdir=azure/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=azure/shared/networking providers lock -platform=darwin_arm64 -platform=linux_amd64",
+  "terraform -chdir=azure/shared/governance providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=azure/feedbackhub providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=azure/helpdesk providers lock -platform=darwin_arm64 -platform=linux_amd64",
   "terraform -chdir=aws providers lock -platform=darwin_arm64 -platform=linux_amd64",
 ]
 
 [tasks.terraform_plan]
-description = "Plan Azure infrastructure changes"
+description = "Plan the Azure network foundation"
 env._.file = "azure/.env"
-run = "terraform -chdir=azure plan -input=false -out=azure.tfplan"
+run = "terraform -chdir=azure/shared/networking plan -input=false -out=azure.tfplan"
 
 [tasks.terraform_apply]
-description = "Apply the reviewed Azure infrastructure plan"
+description = "Apply the saved Azure network foundation plan"
 env._.file = "azure/.env"
-run = "terraform -chdir=azure apply -input=false azure.tfplan"
+run = "terraform -chdir=azure/shared/networking apply -input=false azure.tfplan"
+
+[tasks.architect_plan]
+description = "Plan the Azure subscription and governance setup as architect"
+run = """
+terraform -chdir=azure/shared/governance init -backend-config=../../../state.s3.tfbackend -input=false -lockfile=readonly
+terraform -chdir=azure/shared/governance plan -input=false -out=architect.tfplan
+"""
+
+[tasks.architect_apply]
+description = "Apply the reviewed Azure subscription and governance plan"
+run = "terraform -chdir=azure/shared/governance apply -input=false architect.tfplan"
 
 [tasks.create_ssh_key]
 description = "Create a local SSH key for Azure"
@@ -46,8 +57,8 @@ description = "Check the infrastructure workflow"
 run = 'docker run --rm -v "$(cd .. && pwd):/repo:ro" -w /repo rhysd/actionlint:1.7.12 .github/workflows/infra-ci.yml'
 
 [tasks.infra_ci]
-description = "Run the infrastructure CI plan on GitHub for the current branch"
+description = "Run infrastructure checks on GitHub for the current branch"
 run = '''
 branch=$(git symbolic-ref --quiet --short HEAD) || { echo "Check out a branch before running infrastructure CI." >&2; exit 1; }
-gh workflow run infra-ci.yml --ref "$branch" -f apply=false
+gh workflow run infra-ci.yml --ref "$branch"
 '''
